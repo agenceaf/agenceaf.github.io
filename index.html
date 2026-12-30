@@ -67,6 +67,21 @@ h1,h2,h3{font-family:Manrope,var(--sans)}
 .inquiry-honeypot{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%)!important;white-space:nowrap!important}
 @media(max-width:760px){.creative-contact{grid-template-columns:1fr;gap:26px}.creative-service{padding:21px 17px}.inquiry-modal{inset:0;width:100%;height:100dvh;max-height:100dvh;max-width:none;border:0;border-radius:0}.inquiry-inner{padding:24px 20px 40px}.inquiry-grid{grid-template-columns:1fr;gap:15px}.inquiry-header h2{font-size:30px}.inquiry-bottom{align-items:stretch;flex-direction:column;gap:10px}#send-inquiry{width:100%}}
 @media(prefers-reduced-motion:reduce){.creative-service{transition:none}}
+
+/* v2.1.1: branded, accessible unsaved-inquiry confirmation */
+.discard-dialog{position:fixed;inset:0;margin:auto;width:min(440px,calc(100% - 32px));max-width:440px;padding:0;background:#171719;color:#f5f1e9;border:1px solid #7c6639;border-radius:14px;box-shadow:0 28px 90px #000c}
+.discard-dialog::backdrop{background:#050507b8;backdrop-filter:blur(4px)}
+.discard-inner{padding:30px}
+.discard-eyebrow{font-size:11px;letter-spacing:.16em;color:#d4af37;text-transform:uppercase;font-weight:700}
+.discard-inner h2{font-family:Manrope,var(--sans);font-size:clamp(23px,4vw,30px);letter-spacing:-.035em;line-height:1.2;margin:12px 0;color:#fff}
+.discard-inner p{font-size:14px;line-height:1.65;color:#c3bfb6}
+.discard-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:24px}
+.discard-actions button{flex:1;min-width:140px;cursor:pointer;border-radius:6px;padding:13px 16px;font:inherit;font-size:13px;font-weight:700}
+#keep-editing{background:transparent;border:1px solid #7a715f;color:#fff}
+#discard-changes{background:#d4af37;border:1px solid #d4af37;color:#151515}
+.discard-actions button:focus-visible{outline:3px solid #f5d778;outline-offset:3px}
+@media(max-width:480px){.discard-inner{padding:24px}.discard-actions{flex-direction:column}.discard-actions button{width:100%}}
+
 </style>
 </head>
 <body>
@@ -133,6 +148,17 @@ h1,h2,h3{font-family:Manrope,var(--sans)}
     </form>
   </div>
 </dialog>
+<dialog id="discard-dialog" class="discard-dialog" aria-labelledby="discard-title" aria-describedby="discard-description">
+  <div class="discard-inner">
+    <div class="discard-eyebrow">AGENCE AF / UNSAVED INQUIRY</div>
+    <h2 id="discard-title">Discard your inquiry?</h2>
+    <p id="discard-description">You've entered project information that hasn't been submitted. Closing this form will discard your changes.</p>
+    <div class="discard-actions">
+      <button type="button" id="keep-editing">Keep editing</button>
+      <button type="button" id="discard-changes">Discard changes</button>
+    </div>
+  </div>
+</dialog>
 </main>
 <footer class="wrap footer"><a class="brand" href="#home"><svg aria-hidden="true"><use href="#monogram"/></svg>Agence AF</a><span>© 2026 Agence AF · New Brunswick, Canada</span><div class="footer-links"><a href="#work">Work</a><a href="#services">Services</a><a href="about.html">About Us</a><a href="#contact">Contact</a><a href="#home">Back to top ↑</a></div></footer>
 <script>
@@ -152,20 +178,51 @@ let inquiryDirty=false;
 let inquirySending=false;
 let inquirySucceeded=false;
 let inquiryOpener=null;
+const discardDialog=$("discard-dialog");
 function openInquiry(service){
-  if(inquiryModal.open){if(inquiryDirty&&!confirm("Switch service? Your entered details will be kept."))return;}
-  else{inquiryOpener=document.activeElement;inquiryModal.showModal();}
+  if(!inquiryModal.open){
+    inquiryOpener=document.activeElement;
+    inquiryModal.showModal();
+  }
   if(service)$("service").value=service;
   inquiryStatus.textContent="";inquiryStatus.removeAttribute("data-state");
   $("inquiry-name").focus();
 }
-function closeInquiry(){
-  if(inquirySending)return;
-  if(inquiryDirty&&!inquirySucceeded&&!confirm("Close the form? Your unsent information will be lost."))return;
-  inquiryModal.close();inquiryForm.reset();inquiryDirty=false;inquirySucceeded=false;
+function hasUnsavedInquiry(){
+  if(inquirySucceeded)return false;
+  // Check actual field values, not just whether input/change events fired.
+  return [...inquiryForm.elements].some(field=>{
+    if(!field.name||["access_key","subject","from_name","botcheck","service"].includes(field.name))return false;
+    return typeof field.value==="string"&&field.value.trim()!=="";
+  });
+}
+function finishCloseInquiry(){
+  discardDialog.close();
+  inquiryModal.close();
+  inquiryForm.reset();
+  inquiryDirty=false;inquirySucceeded=false;
   inquiryStatus.textContent="";inquiryStatus.removeAttribute("data-state");
   if(inquiryOpener&&inquiryOpener.isConnected)inquiryOpener.focus();
 }
+function closeInquiry(){
+  if(inquirySending||discardDialog.open)return;
+  if(hasUnsavedInquiry()){
+    discardDialog.showModal();
+    $("keep-editing").focus();
+    return;
+  }
+  finishCloseInquiry();
+}
+$("keep-editing").addEventListener("click",()=>{
+  discardDialog.close();
+  $("close-inquiry").focus();
+});
+$("discard-changes").addEventListener("click",finishCloseInquiry);
+discardDialog.addEventListener("cancel",event=>{
+  event.preventDefault();
+  discardDialog.close();
+  $("close-inquiry").focus();
+});
 document.querySelectorAll(".creative-service").forEach(button=>button.addEventListener("click",()=>openInquiry(button.dataset.service)));
 document.querySelectorAll(".choose").forEach(link=>link.addEventListener("click",event=>{
   event.preventDefault();const mapped={"Launch page":"Website Design","Business website":"Website Design","Restaurant site":"Website Design","Branding":"Branding & Identity","Other digital project":"Something Else"};
