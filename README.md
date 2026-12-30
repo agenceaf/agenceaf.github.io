@@ -1,2 +1,2 @@
-# afrejix.github.io
-AFREJIX — Creative Technology Studio
+# alfex.github.io
+ALFEX — Creative Technology Studio
